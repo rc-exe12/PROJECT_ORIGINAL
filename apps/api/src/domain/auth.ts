@@ -344,3 +344,8 @@ export async function logoutEverywhere(
     return ok({ revoked });
   });
 }
+
+/** Whether the single owner account exists. Reveals nothing about the account itself. */
+export async function vaultInitialized(ctx: AppContext): Promise<boolean> {
+  return ctx.store.transact(async (tx) => (await tx.getOwner()) !== null);
+}

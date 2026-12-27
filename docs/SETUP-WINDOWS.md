@@ -1,10 +1,8 @@
-# Setup on Windows 11, and upload to a private GitHub repository
+# Setup on Windows 11
 
-These steps use PowerShell on Windows 11.
+These steps use PowerShell. Run them in a normal window, not one opened as administrator. Each command runs from the project folder, `C:\dev\original-vault-repo`.
 
-## 1. Install the tools
-
-Run these in PowerShell:
+## 1. Install the tools (once)
 
 ```
 winget install --id OpenJS.NodeJS.LTS -e
@@ -12,71 +10,86 @@ winget install --id Git.Git -e
 winget install --id GitHub.cli -e
 ```
 
-Close and reopen PowerShell, then check the versions:
+Close PowerShell and open it again. Then `node -v` should print v22 or higher.
+
+## 2. Get the project
+
+Extract the zip into `C:\dev`, so the folder becomes `C:\dev\original-vault-repo`. To update a copy you already have, extract the new zip into the same folder. Files with the same names are replaced, and your `.git` history is untouched.
+
+From PowerShell, the extraction command is:
 
 ```
-node -v
-git --version
-gh --version
+tar -xf "$env:USERPROFILE\Downloads\original-vault-2b-http.zip" -C C:\dev\original-vault-repo
 ```
 
-Node must print v22 or newer.
-
-## 2. Unzip and check the project
-
-Right-click `original-vault-repo.zip`, choose Extract All, then open PowerShell in the extracted `original-vault-repo` folder and run:
+## 3. Install, test and build
 
 ```
-cd "C:\path\to\original-vault-repo"
-npm install
-npm run typecheck
-npm run build
-npm test
+cd C:\dev\original-vault-repo
+npm.cmd install
+npm.cmd test
+npm.cmd run build
 ```
 
-Expected: typecheck and build finish without errors, and the tests report 15 passing in the crypto suite and 48 passing in the API suite.
-
-Nothing in this project has run on Windows before this step. If a command fails, copy the full output and send it to me.
-
-## 3. Create a private GitHub repository and upload
-
-Sign in to GitHub from the command line. Choose GitHub.com and HTTPS, then sign in with the browser when asked. The GitHub CLI keeps its login in your Windows user profile, outside the project folder.
+PowerShell runs `npm` through a script that is blocked by default, so these commands use `npm.cmd`. The end of the test output should show:
 
 ```
-gh auth login
-gh auth status
+Test Files  1 passed (1)
+Tests  15 passed (15)
+Test Files  12 passed (12)
+Tests  101 passed (101)
 ```
 
-Set up the Git repository, then check what it will contain before the first commit:
+## 4. Run the API
 
 ```
-git init -b main
-git add .
+npm.cmd run start -w @original/api
+```
+
+The window shows the address and a one-time setup code:
+
+```
+ORIGINAL API is listening on http://127.0.0.1:4000
+...
+FIRST-RUN SETUP CODE (shown once, valid for 30 minutes)
+    XXXX-XXXX-XXXX-XXXX
+```
+
+Leave this window open. Press Ctrl+C to stop the API.
+
+To check that it answers, open a second PowerShell window and run:
+
+```
+curl.exe -i http://127.0.0.1:4000/api/status
+```
+
+You should see `HTTP/1.1 200 OK` and `{"initialized":false}`.
+
+Three things to know:
+
+- The owner account exists only in memory until the database arrives in part 3. Restarting the API erases it, and each start prints a new setup code.
+- If the window reports `EADDRINUSE`, another program is using port 4000. Stop that program, or start the API on another port by setting `$env:ORIGINAL_PORT = "4001"` before the start command. Then use port 4001 in the address.
+- The web app that uses the API arrives in part 4. Until then, check the API with the automated tests and with commands like the one above.
+
+## 5. Publish an update to GitHub
+
+Run these from `C:\dev\original-vault-repo`:
+
+```
 git status --short
+git add .
+git commit -m "Describe the change"
+git push
 ```
 
-Read the list. It must not contain `secrets/`, `backups/`, `.env`, `server-root.key`, or any `.key`, `.pem`, `.pfx` or `.p12` file. If one appears, stop and send me the list. Do not commit.
+Read the `git status` list before the commit. It must not include `secrets/`, `backups/`, `.env`, `server-root.key`, or any `.key`, `.pem`, `.pfx` or `.p12` file. If one appears, stop and send me the list.
 
-Then commit, create the private repository, and push:
-
-```
-git commit -m "Initial commit: crypto core, authentication logic, documentation"
-gh repo create original-vault --private --source . --remote origin --push
-```
-
-Open the repository in your browser to confirm it is private:
-
-```
-gh repo view original-vault --web
-```
-
-The page should show a lock icon and the word Private. Then open the Actions tab. The CI workflow runs on Ubuntu and Windows.
+Check the Actions tab on GitHub after each push. A green check means the typecheck, build and tests passed on Ubuntu and Windows.
 
 ## Notes
 
-- If `original-vault` already exists on your account, use another name, such as `original-vault-private`.
-- The commit author comes from your Git settings. If they are not set, run `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`, using the email on your GitHub account.
-- `.gitattributes` keeps line endings as LF in the repository, so Windows will not create noisy diffs.
-- Windows runners consume more of your included Actions minutes on private repositories. If that matters, delete the `windows-latest` entry in `.github/workflows/ci.yml`.
-- Turn on two-factor authentication on your GitHub account before you upload anything.
+- If Git asks who you are, set your name and the email on your GitHub account: `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`.
+- `.gitattributes` keeps line endings as LF in the repository, so Windows does not create noisy diffs.
+- Windows runners use more of your included Actions minutes on private repositories. If that matters, delete the `windows-latest` entry in `.github/workflows/ci.yml`.
+- Keep two-factor authentication on for your GitHub account.
 - Never paste a GitHub token into a chat or into a file in this project.

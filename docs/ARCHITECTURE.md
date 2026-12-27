@@ -69,3 +69,65 @@ The in-memory store runs transactions one at a time. The MySQL adapter (part 3) 
 
 - Local HTTPS: planned for part 3, using a locally trusted certificate in front of the API.
 - Remote access: not planned. If it becomes necessary, it will go through a private VPN such as WireGuard, never the public internet.
+
+## HTTP layer (part 2b-HTTP)
+
+Every request passes these checks, in this order, before any route runs:
+
+1. Security headers from Helmet. HSTS is off until HTTPS arrives in part 3. `X-Powered-By` is removed.
+2. `Cache-Control: no-store` on every response.
+3. Host allowlist. The Host header must name `localhost`, `127.0.0.1` or `[::1]` on the configured port, or the app's own origin. Anything else gets 403.
+4. Rate limit per address, in 60-second windows. Routes under `/api/auth/`, `/api/setup/` and `/api/recovery/` allow 30 requests per window. Other routes allow 600.
+5. Origin check on POST, PUT, PATCH and DELETE. The Origin header must equal the web app's origin. Anything else gets 403.
+6. JSON-only bodies. A request that carries a body must declare `application/json`, or it gets 415.
+7. JSON parsing with a 256 KB limit. Oversized bodies get 413. Malformed JSON gets 400.
+8. The route itself. Input is checked against a strict schema, so unexpected fields are rejected.
+
+Every error uses one shape: `{ "error": { "code": "...", "message": "..." } }`. Validation errors list the failing field paths, never the values. Unexpected failures return a generic 500 and log only the error type.
+
+Routes, all under `/api`:
+
+| Method and path | Requires | Purpose |
+|---|---|---|
+| GET `/status` | nothing | Whether the owner account exists |
+| GET `/auth/kdf` | nothing | Argon2id parameters the browser needs to derive the verifier |
+| POST `/setup/begin` | the one-time setup code | Checks the code, holds the account, returns the TOTP secret once |
+| POST `/setup/complete` | enrollment id and a current code | Confirms the first authenticator code, creates the owner, sets the session cookie |
+| POST `/auth/login` | the password verifier | Returns a two-minute ticket when MFA is on |
+| POST `/auth/mfa` | ticket and current code | Completes sign-in and sets the session cookie |
+| POST `/auth/step-up` | session cookie | Re-checks the password and a code before sensitive actions |
+| POST `/auth/logout` | nothing; clears the current session if there is one | Ends the current session and clears the cookie |
+| POST `/auth/logout-all` | session cookie | Ends every session |
+| GET `/session` | session cookie | Expiry times for the current session. Never the token. |
+
+The session cookie is named `original_session`. It is HttpOnly, Secure, SameSite=Strict and Path=/, with no Max-Age. The server's idle and absolute timers decide when it ends.
+
+## Account and recovery routes (part 2c)
+
+| Method and path | Requires | Purpose |
+|---|---|---|
+| POST `/account/password` | session cookie and a fresh step-up | Replaces the password verifier, KDF parameters and wrapped keys. The browser re-wraps the same vault key, so items stay readable. Other sessions end. |
+| POST `/account/mfa/enroll/begin` | session cookie and a fresh step-up | Starts a new authenticator, bound to this session. The secret is returned once. |
+| POST `/account/mfa/enroll/complete` | the same session and a current code from the new authenticator | Replaces the authenticator and ends other sessions |
+| POST `/account/mfa/disable` | session cookie and a fresh step-up | Turns the second factor off and ends other sessions |
+| POST `/recovery/begin` | the recovery key's proof and a new account payload | Holds the new password and recovery key, and returns a new authenticator enrolment. Exempt from the password lockout; still rate limited. |
+| POST `/recovery/complete` | the enrolment id and a current code from the new authenticator | Replaces the account, ends every session, and signs in |
+
+A step-up lasts five minutes. Each sensitive action clears it, so the next one needs a new step-up. A password change also replaces the recovery key, so the browser must show the new key to the owner.
+
+## Vault item and audit routes (part 2d)
+
+Items are opaque to the server. The browser encrypts each item before it is sent, and the server stores the envelope and a revision number, nothing more. The browser chooses each item's id (16 random bytes, base64url), which becomes part of the encryption's associated data.
+
+| Method and path | Requires | Purpose |
+|---|---|---|
+| GET `/items?state=active` or `trash` | session | Lists items with their envelopes, most recently changed first |
+| POST `/items` | session; body `{id, envelope}` | Creates an item at revision 1. 409 `item_exists` if the id is taken. |
+| GET `/items/:id` | session | One item, ciphertext only |
+| PUT `/items/:id` | session; body `{expectedRevision, envelope}` | Saves an edit only when the revision matches. Otherwise 409 `revision_conflict`, with `currentRevision` in the response. |
+| POST `/items/:id/trash` | session; body `{expectedRevision}` | Moves an item to the trash. Nothing is deleted. |
+| POST `/items/:id/restore` | session; body `{expectedRevision}` | Brings a trashed item back |
+| POST `/items/:id/purge` | session and a fresh step-up; body `{expectedRevision}` | Permanently deletes an item that is in the trash |
+| GET `/audit?limit=N` | session | Recent events, newest first. N is 1 to 200, default 50. Never passwords, codes or item contents. |
+
+Every write is recorded in the audit trail with its revision number, and a refused write is recorded as a conflict. Each ciphertext envelope is limited to about 96 KB, which fits within the 256 KB body limit.

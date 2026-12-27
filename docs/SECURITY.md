@@ -26,19 +26,28 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 | Threat | Control | Status | Evidence |
 |---|---|---|---|
 | Remote network access | API binds to loopback only; configuration refuses other addresses | Built | Configuration tests |
-| DNS rebinding | Host header allowlist | Allowlist built; enforced in 2b-HTTP | Configuration tests; HTTP tests pending |
-| Cross-site request forgery | SameSite=Strict cookies and Origin checks on state-changing requests | Planned, 2b-HTTP | — |
+| DNS rebinding | Host header allowlist, enforced on every request | Built | HTTP protection tests |
+| Cross-site request forgery | SameSite=Strict cookies, Origin check on state-changing requests, JSON-only bodies | Built | HTTP protection tests |
 | Online password guessing | Lockout after 5 failures, doubling up to 15 minutes, with Retry-After | Built | Lockout and sign-in tests |
 | Replay of a TOTP code | Each code accepted once; codes at or before the last accepted step refused | Built | Sign-in tests |
 | Guessing the setup code | 80 random bits; five wrong attempts lock setup until restart | Built | Setup tests |
 | Offline password testing from a copied database | Verifiers stored as keyed HMAC, with the pepper in a separate key file | Built | Setup snapshot test |
-| Stolen session token | Only the SHA-256 of the cookie is stored; idle (15 min) and absolute (12 h) expiry | Built at domain level; cookie flags in 2b-HTTP | Session tests |
+| Stolen session token | Only the SHA-256 of the cookie is stored; idle (15 min) and absolute (12 h) expiry; HttpOnly, Secure, SameSite=Strict cookie | Built | Session and HTTP tests |
 | Sessions still open after logout | Logout and logout-everywhere revoke sessions | Built | Session tests |
-| Server reads vault contents | Items encrypted in the browser; server stores ciphertext only | Crypto built; item API in 2d | Crypto tests; zero-knowledge canary test planned |
+| Server reads vault contents | Items encrypted in the browser; server stores ciphertext only | Built | Crypto tests; zero-knowledge canary test |
 | Tampered or relocated ciphertext | AES-256-GCM with the record id as associated data | Built | Crypto tests |
 | Server weakens password hashing | Client refuses Argon2id costs below the OWASP minimum configuration | Built | KDF tests |
 | Secrets in logs or the audit trail | Audit records event type and metadata only | Built | Audit test |
-| Owner locked out with no way back in | Recovery exempt from the lockout, still rate-limited | Planned, 2c | — |
+| Flooding the API | Fixed-window rate limit per address; auth routes get a smaller allowance | Built | HTTP rate-limit test |
+| Oversized or malformed requests | 256 KB body limit; strict schemas; stable error codes; no stack traces | Built | HTTP body and error tests |
+| Responses cached by the browser | Cache-Control: no-store on every response | Built | HTTP header test |
+| Password or MFA changed by someone holding only a session | Fresh step-up (password and current code) required; other sessions end | Built | HTTP account tests |
+| Enrolment completed from another session | Pending enrolment bound to the session that started it | Built | HTTP account tests |
+| Recovery key guessed | 256-bit key; route rate limited; wrong keys are audited | Built | HTTP recovery tests |
+| Overwriting another editor's changes | Every write names the revision it was based on; a stale write is refused with the current revision | Built | HTTP item tests |
+| Permanent deletion without consent | Purge needs a fresh step-up and an item already in the trash | Built | HTTP item tests |
+| Plaintext reaching a response, a log or a stored row | Zero-knowledge canary test over every response, the stored rows and the console output | Built | Zero-knowledge canary test |
+| Owner locked out with no way back in | Recovery exempt from the password lockout, still rate-limited; recovery issues a new authenticator | Built | HTTP recovery tests |
 
 ## Limits that no code removes
 
@@ -49,7 +58,11 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 5. **Lockout as a nuisance.** Someone who knows the owner's password can trigger lockouts by guessing wrong, which blocks the owner for a while. This is intentional, because the alternative is unlimited guessing. Recovery must therefore stay available while locked.
 6. **Transport.** Until the HTTPS origin arrives in part 3, traffic is plain HTTP on loopback, and the authentication verifier is in that traffic. Other software already running under your account could read it, and could read the vault anyway.
 7. **Single owner, no passkeys or trusted devices.** WebAuthn and trusted-device checks are deferred. Nothing protects you with them yet.
-8. **Data is in memory.** Until the database arrives in part 3, restarting the API erases everything, and nothing is backed up.
+8. **Data is in memory.** Until the database arrives in part 3, restarting the API erases the owner account and everything in it, and nothing is backed up. Each restart prints a new setup code.
+9. **Windows file modes.** The server root key is written with mode 0600, but Windows does not enforce POSIX file modes. Keep the project folder somewhere only your Windows account can read.
+10. **Cookies on localhost.** Session cookies are marked Secure, so browsers send them only over HTTPS. Localhost is the exception that makes local use possible, and each browser must accept these cookies there. If one does not, sign-in will not persist in that browser. Confirm this when the web app arrives.
+11. **Losing everything.** If the recovery key and the authenticator are both lost, the vault cannot be recovered. Keep the recovery key offline and somewhere safe. Changing the password replaces the recovery key, so save the new key as soon as it is shown.
+12. **Deletion and rollback.** A session holder can delete items, and can replace an item with an older version of itself. The browser detects any change to an item's contents, but it cannot tell that an item was deleted or rolled back to an earlier version. Recording the latest revision in the browser would close the rollback gap, and that is planned for part 4.
 
 ## Operating guidance
 

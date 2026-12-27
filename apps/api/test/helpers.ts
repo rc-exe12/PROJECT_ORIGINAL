@@ -75,9 +75,10 @@ export async function verifierFor(password: string, kdf: KdfParams): Promise<str
   return b64uEncode(await deriveAuthVerifier(await deriveMasterKey(password, kdf)));
 }
 
-export async function clientAccount(): Promise<{ account: AccountPayload; recoveryKey: string }> {
-  const { payload, recoveryKey } = await createKeyBundle(PASSWORD, newVaultKey(), newKdfParams(FAST));
-  return { account: payload, recoveryKey };
+export async function clientAccount(): Promise<{ account: AccountPayload; recoveryKey: string; vaultKey: Uint8Array }> {
+  const vaultKey = newVaultKey();
+  const { payload, recoveryKey } = await createKeyBundle(PASSWORD, vaultKey, newKdfParams(FAST));
+  return { account: payload, recoveryKey, vaultKey };
 }
 
 export interface Owner {

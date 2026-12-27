@@ -25,7 +25,7 @@ export interface SetupRecord {
 /** A TOTP enrollment waiting for its first confirmed code. */
 export interface PendingRecord {
   readonly id: string;
-  readonly purpose: 'setup' | 'mfa';
+  readonly purpose: 'setup' | 'recovery' | 'mfa';
   readonly sessionId: string | null;
   readonly totpSealed: string;
   /** JSON of the owner fields awaiting confirmation (setup only). */
