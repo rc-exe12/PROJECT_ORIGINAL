@@ -3,11 +3,20 @@
   "version": "0.2.0",
   "private": true,
   "description": "ORIGINAL: private, local-only personal security vault",
-  "engines": { "node": ">=22.0.0" },
-  "workspaces": ["packages/*", "apps/*"],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "build": "npm run build -w @original/vault-crypto && npm run build -w @original/api",
     "typecheck": "npm run typecheck -w @original/vault-crypto && npm run typecheck -w @original/api",
     "test": "npm run test -w @original/vault-crypto && npm run test -w @original/api"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.25.0"
   }
 }

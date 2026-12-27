@@ -10,19 +10,21 @@ A part is finished when its checks pass on the continuous-integration runners, n
 - **2b-HTTP: HTTP API and entry point.** Ten routes, session cookies, Host and Origin checks, rate limits, body rules, stable error responses, security headers, startup setup code. 24 tests, plus a run of the compiled process with real client crypto.
 - **2c: Account security.** Password change, recovery with a new authenticator, MFA enrolment and removal, and session ending on every change. 14 tests.
 - **2d: Vault items.** Encrypted create, read, edit, trash, restore and purge with revision checks, the audit view, and a zero-knowledge canary test. 15 tests.
+- **3a: Database.** MySQL store with Prisma 7, a migration, one contract suite for both stores, a serialising lock on every transaction, parallel-request tests, and a real-process check across a restart. 12 extra tests on MySQL.
 
 ## Next
 
 ### 3: Database, containers, backups and HTTPS
-- [ ] MySQL 8.4 schema managed by Prisma migrations
-- [ ] Docker Compose binds MySQL to 127.0.0.1 only
-- [ ] Owner-row locking in every lockout-related transaction, verified under concurrent requests
-- [ ] Item revision checks use row locks in MySQL too (`SELECT ... FOR UPDATE`), so simultaneous saves are still refused
-- [ ] Repository contract suite passes on the memory store and on MySQL
-- [ ] Encrypted offline backup command, with verification
-- [ ] Restore drill into an empty database, checking record counts and decryption
-- [ ] Local HTTPS origin with a locally trusted certificate, then HSTS switched on
-- [ ] Confirm that browsers accept Secure cookies on the HTTPS origin
+- [x] (3a) MySQL schema managed by Prisma 7 migrations; the migration is committed
+- [x] (3a) One store contract suite runs on the memory store and on MySQL; the HTTP suites run on both
+- [x] (3a) Every transaction takes the serialising lock; parallel wrong guesses and parallel saves are counted exactly
+- [x] (3a) Item revision checks are serialised by the same lock
+- [ ] (3b) Docker Compose binds MySQL 8.4 to 127.0.0.1 only
+- [ ] (3b) CI runs the MySQL suite on 8.4 (job added; first run to be checked)
+- [ ] (3b) Encrypted offline backup command, with verification
+- [ ] (3b) Restore drill into an empty database, checking record counts and decryption
+- [ ] (3c) Local HTTPS origin with a locally trusted certificate, then HSTS switched on
+- [ ] (3c) Confirm that browsers accept Secure cookies on the HTTPS origin
 
 ### 4: Web application
 - [ ] Next.js and TypeScript interface with Tailwind CSS and Framer Motion
@@ -55,7 +57,7 @@ A part is finished when its checks pass on the continuous-integration runners, n
 | Brief section | Where it stands |
 |---|---|
 | 1. Brand identity | Logo stored unchanged in `assets/brand`. Shown in the interface in part 4. The file is low resolution. |
-| 2. Technology stack | Node 22, TypeScript, NestJS and the HTTP layer are built. Prisma and MySQL: part 3. Docker Compose: part 3. Next.js, Tailwind and Framer Motion: part 4. |
-| 3. Local hosting | Loopback-only binding is enforced and tested. The API has no public registration: the only route that creates an account needs the one-time setup code, and it closes once the owner exists. Local HTTPS and restricting MySQL to local connections: part 3. |
+| 2. Technology stack | Node 22, TypeScript, NestJS, the HTTP layer, and Prisma 7 with MySQL are built and tested. Docker Compose: part 3b. Next.js, Tailwind and Framer Motion: part 4. |
+| 3. Local hosting | Loopback-only binding and loopback-only database addresses are enforced and tested. Docker binding of MySQL: part 3b. Local HTTPS: part 3c. The API has no public registration; the only route that creates an account needs the one-time setup code, and it closes once the owner exists. |
 | 4. Authentication | Setup, sign-in, TOTP MFA, lockout, sessions, step-up, logout, logout-everywhere and an audit trail are built, tested and exposed over HTTP. Password change and recovery: 2c. Automatic vault locking: part 4. Passkeys and trusted devices: deferred. |
 | 5. Encryption | Built and tested: Argon2id, HKDF key separation, AES-256-GCM with associated data, wrapped vault key, recovery wrapping. Keeping keys out of browser storage is enforced in part 4. Backup encryption: part 3. |

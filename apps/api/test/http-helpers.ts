@@ -11,6 +11,9 @@ import { MemoryStore } from '../src/store/memory-store';
 import type { AppContext } from '../src/tokens';
 import { fromBase32, hotp, totpStep } from '../src/totp';
 import { FakeClock, WRONG, clientAccount, verifierFor } from './helpers';
+import { MysqlStore } from '../src/store/mysql-store';
+import type { VaultStore } from '../src/store/types';
+import { TEST_DATABASE_URL, prepareTestDatabase } from './mysql-test-db';
 
 export const HOST = 'localhost:4000';
 export const ORIGIN = 'http://localhost:3000';
@@ -51,10 +54,23 @@ export interface Owner {
 export async function startHttp(overrides: ConfigInput = {}): Promise<HttpHarness> {
   const clock = new FakeClock(1_800_000_000_000);
   const cfg = makeConfig({ printSetupCode: false, ...overrides });
-  const ctx: AppContext = { cfg, clock, keys: deriveServerKeys(randomBytes(32)), store: new MemoryStore() };
+  // The memory store by default. With ORIGINAL_TEST_DATABASE_URL set, the same test runs on a real MySQL database.
+  const store: VaultStore = TEST_DATABASE_URL ? await openTestMysql(TEST_DATABASE_URL) : new MemoryStore();
+  const ctx: AppContext = { cfg, clock, keys: deriveServerKeys(randomBytes(32)), store };
   const app = await createHttpApp(ctx);
   await app.init();
+  // Closing the app also releases its database connections.
+  const close = app.close.bind(app);
+  app.close = async () => {
+    await close();
+    await store.dispose?.();
+  };
   return { ctx, clock, app };
+}
+
+async function openTestMysql(url: string): Promise<VaultStore> {
+  await prepareTestDatabase(url);
+  return new MysqlStore(url);
 }
 
 function prepare(h: HttpHarness, method: 'get' | 'post' | 'put', path: string, opts: SendOptions) {

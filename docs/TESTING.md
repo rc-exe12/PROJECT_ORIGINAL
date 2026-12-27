@@ -21,25 +21,33 @@ npm test
 | `apps/api/test/http-protections.test.ts` | 13 | Host allowlist; Origin check; form posts refused; malformed and oversized JSON; unexpected fields not echoed; stack-free 404s; no-store and security headers; rate limits and window recovery |
 | `apps/api/test/http-account.test.ts` | 9 | Password change with the vault key unchanged; step-up required; old password refused and new one accepted; other sessions ended; malformed payload; MFA turned off after step-up; authenticator replaced and the old one refused; enrolment bound to its session |
 | `apps/api/test/http-recovery.test.ts` | 5 | Recovery while locked out; a foreign recovery key refused with no change; full recovery retires the old password, recovery key, authenticator and sessions; old authenticator refused; expired enrolment refused |
+| `apps/api/test/store-contract.test.ts` | 10 on the memory store, plus 12 on MySQL | The contract every vault store must meet: rollback, commit, 50 concurrent increments, 20 parallel wrong guesses, owner record round trip, sessions, items, audit order, setup and enrolment records, pruning. On MySQL also: data survives a new connection, and ids are case-sensitive |
+| `apps/api/test/mysql-connection.test.ts` | 4 | The database address must be loopback, use mysql://, and name a database |
+| `apps/api/test/http-concurrency.test.ts` | 1 | Ten parallel wrong passwords: exactly four are refused, and the fifth locks the account |
 | `apps/api/test/http-items.test.ts` | 15 | Encrypted create and read; sessions required; duplicate and malformed input refused; revision checks, including two simultaneous saves; trash and restore; purge only from the trash and after a fresh step-up; audit view; the zero-knowledge canary test over responses, stored rows and logs |
 
 Time-dependent logic uses a fake clock, so the tests run quickly and do not depend on real time.
 
-Both suites run on Vitest. At this build, `npm audit` reports zero findings for runtime and development dependencies. The CI workflow fails the build if a runtime dependency has a high or critical advisory. Re-run `npm audit` before each release, because advisories are published continuously.
+To run the store and HTTP suites on a real MySQL server as well, set `ORIGINAL_TEST_DATABASE_URL` first. In PowerShell: `$env:ORIGINAL_TEST_DATABASE_URL = "mysql://user:password@127.0.0.1:3306/original_test"`. The tests create the tables from the migration files and empty them before each test, so use a database that holds nothing you need.
+
+Both suites run on Vitest. At this build, `npm audit` reports zero findings for runtime and development dependencies. Two packages used only by Prisma's development tools (`effect` and `mysql2`) are pinned with npm overrides in `package.json` to versions that fix published advisories. Do not remove those overrides when Prisma is upgraded without rerunning this audit. The CI workflow fails the build if a runtime dependency has a high or critical advisory. Re-run `npm audit` before each release, because advisories are published continuously.
 
 ## Process-level check
 
 The automated tests call the application in memory. Before each part is packaged, the compiled server is also started as a real process on 127.0.0.1. A script then performs a full setup and sign-in with real client crypto, sends hostile requests, logs out, and checks the server output for leaked secrets. In part 2b-HTTP this check passed 16 of 16 checks. The script is not in the repository yet. Part 4 adds a repeatable browser version with Playwright.
 
+## Mutation check (part 3a)
+
+The row lock in the MySQL store was removed on purpose, and the two concurrency tests failed on both runs, losing updates. With the lock restored, all 12 MySQL contract tests passed again. The tests therefore detect the fault they exist to catch.
+
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs typecheck, build, tests and a runtime dependency audit on every push and pull request, on Ubuntu and Windows runners. The Windows job is the first real test of this project on Windows, so check its result after each push.
+`.github/workflows/ci.yml` runs typecheck, build, tests and a runtime dependency audit on every push and pull request, on Ubuntu and Windows runners. A second job runs the whole API suite against a MySQL 8.4 service container. The Windows job is the first real test of this project on Windows, so check its result after each push.
 
 ## Planned checks, by part
 
 | Part | Check | Purpose |
 |---|---|---|
-| 3 | Repository contract tests | Same results on the memory store and on MySQL; owner-row locking under parallel wrong guesses |
 | 3 | Backup and restore drill | An encrypted backup restores into an empty database and verifies |
 | 4 | End-to-end tests with Playwright | Real browser flows against a test instance with disposable data |
 | 5 | Static analysis and secret scanning | Semgrep, Gitleaks on the full history, npm audit |

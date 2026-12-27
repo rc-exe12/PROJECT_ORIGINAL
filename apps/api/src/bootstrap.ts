@@ -7,6 +7,7 @@ import { ApiExceptionFilter } from './http/api-exception.filter';
 import { hostGuard, jsonBody, jsonOnlyGuard, noStore, originGuard, rateLimit } from './http/guards';
 import { deriveServerKeys, loadOrCreateRootKey } from './server-crypto';
 import { MemoryStore } from './store/memory-store';
+import { MysqlStore } from './store/mysql-store';
 import { systemClock, type AppContext } from './tokens';
 
 /** Production context: keys from the data folder, the real clock, and the in-memory store. */
@@ -15,7 +16,7 @@ export function createAppContext(cfg: AppConfig): AppContext {
     cfg,
     clock: systemClock,
     keys: deriveServerKeys(loadOrCreateRootKey(cfg.dataDir)),
-    store: new MemoryStore(),
+    store: cfg.databaseUrl ? new MysqlStore(cfg.databaseUrl) : new MemoryStore(),
   };
 }
 

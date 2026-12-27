@@ -47,6 +47,9 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 | Overwriting another editor's changes | Every write names the revision it was based on; a stale write is refused with the current revision | Built | HTTP item tests |
 | Permanent deletion without consent | Purge needs a fresh step-up and an item already in the trash | Built | HTTP item tests |
 | Plaintext reaching a response, a log or a stored row | Zero-knowledge canary test over every response, the stored rows and the console output | Built | Zero-knowledge canary test |
+| Database theft | Only ciphertext, wrapped keys and keyed hashes are stored; the server root key sits in its own file | Built | Store contract tests; database dump leak check |
+| Remote database access | The database address must be loopback; the API refuses any other host | Built | Database address tests |
+| Lost updates under concurrency | Every transaction locks the VaultLock row first; removing the lock makes the tests fail | Built | Store contract and parallel HTTP tests; mutation check |
 | Owner locked out with no way back in | Recovery exempt from the password lockout, still rate-limited; recovery issues a new authenticator | Built | HTTP recovery tests |
 
 ## Limits that no code removes
@@ -63,6 +66,7 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 10. **Cookies on localhost.** Session cookies are marked Secure, so browsers send them only over HTTPS. Localhost is the exception that makes local use possible, and each browser must accept these cookies there. If one does not, sign-in will not persist in that browser. Confirm this when the web app arrives.
 11. **Losing everything.** If the recovery key and the authenticator are both lost, the vault cannot be recovered. Keep the recovery key offline and somewhere safe. Changing the password replaces the recovery key, so save the new key as soon as it is shown.
 12. **Deletion and rollback.** A session holder can delete items, and can replace an item with an older version of itself. The browser detects any change to an item's contents, but it cannot tell that an item was deleted or rolled back to an earlier version. Recording the latest revision in the browser would close the rollback gap, and that is planned for part 4.
+13. **Database administrators.** Anyone with administrator rights on the database can read and change its rows, and could delete data or change the lockout counters. Items stay unreadable, because they are ciphertext. Keep the ORIGINAL database account separate from administrator accounts, and keep the database on this computer.
 
 ## Operating guidance
 

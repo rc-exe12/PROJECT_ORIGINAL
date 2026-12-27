@@ -2,7 +2,7 @@
 
 A private, local-only personal security vault for one owner. There is no public registration, no guest access and no cloud dependency. The design encrypts every item in the browser before it is sent, so the server only ever stores ciphertext.
 
-> **Status: the API runs, but there is no web interface yet.** The cryptography, the authentication logic and the HTTP API are built and tested. The database, the web app and backups are not built. Until the database arrives, restarting the API erases the owner account. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: the API runs and keeps data in MySQL when configured, but there is no web interface yet.** The cryptography, the authentication logic, the HTTP API and the database layer are built and tested. Encrypted backups and the web app are not built yet. Without a database, restarting the API erases the owner account. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Status at a glance
 
@@ -13,7 +13,8 @@ A private, local-only personal security vault for one owner. There is no public 
 | HTTP API: twenty-four routes, cookies, Host and Origin checks, rate limits, body rules, entry point | Built | 24 passing |
 | Account and recovery: password change, recovery, MFA enrolment and removal | Built | 14 passing |
 | Encrypted vault items, revisions, trash, purge, audit view | Built | 15 passing |
-| Database (MySQL 8.4 with Prisma), encrypted backups | Not built; data is held in memory | — |
+| Database storage (MySQL with Prisma 7) | Built; the same tests run on the memory store and on MySQL | 12 extra on MySQL |
+| Encrypted backups and restore drill | Not built (part 3b) | — |
 | Web application (Next.js, logo, screens) | Not built | — |
 | Continuous integration on Ubuntu and Windows | Added; first run on GitHub to be checked | — |
 

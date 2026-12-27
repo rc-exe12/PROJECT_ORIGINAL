@@ -36,8 +36,8 @@ PowerShell runs `npm` through a script that is blocked by default, so these comm
 ```
 Test Files  1 passed (1)
 Tests  15 passed (15)
-Test Files  12 passed (12)
-Tests  101 passed (101)
+Test Files  15 passed (15)
+Tests  116 passed (116)
 ```
 
 ## 4. Run the API
@@ -70,6 +70,10 @@ Three things to know:
 - The owner account exists only in memory until the database arrives in part 3. Restarting the API erases it, and each start prints a new setup code.
 - If the window reports `EADDRINUSE`, another program is using port 4000. Stop that program, or start the API on another port by setting `$env:ORIGINAL_PORT = "4001"` before the start command. Then use port 4001 in the address.
 - The web app that uses the API arrives in part 4. Until then, check the API with the automated tests and with commands like the one above.
+
+## Keeping data between runs (MySQL, optional for now)
+
+Until the database arrives on your PC in part 3b, the API keeps data in memory. The database code is already in place: when `ORIGINAL_DATABASE_URL` is set to a `mysql://` address on this computer, the API stores everything there and checks the tables on start. Leave the variable unset to stay in memory.
 
 ## 5. Publish an update to GitHub
 

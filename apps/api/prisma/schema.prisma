@@ -1,0 +1,94 @@
+// ORIGINAL vault schema (Prisma 7). It holds ciphertext, wrapped keys and hashes only.
+// Changing this file needs a matching new migration in prisma/migrations.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/store/prisma/generated"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/// One row that every vault transaction locks first. It serialises writes, so read-modify-write
+/// steps (lockout counters, revision checks, replay markers) cannot interleave.
+model VaultLock {
+  id Int @id @default(1)
+}
+
+model Owner {
+  id                      Int     @id @default(1)
+  createdAt               BigInt
+  kdf                     Json
+  authHash                String  @db.VarChar(128)
+  recoveryHash            String  @db.VarChar(128)
+  wrappedVaultKey         Json
+  wrappedVaultKeyRecovery Json
+  totpSealed              String? @db.Text
+  totpLastStep            Int
+  failedAttempts          Int
+  lockedUntil             BigInt
+}
+
+model Setup {
+  id        Int    @id @default(1)
+  hash      String @db.VarChar(128)
+  expiresAt BigInt
+  attempts  Int
+}
+
+model Pending {
+  id         String  @id @db.VarChar(64)
+  purpose    String  @db.VarChar(16)
+  sessionId  String? @db.VarChar(64)
+  totpSealed String  @db.Text
+  draft      String? @db.Text
+  attempts   Int
+  expiresAt  BigInt
+
+  @@index([expiresAt])
+}
+
+model Ticket {
+  id        String @id @db.VarChar(64)
+  expiresAt BigInt
+  attempts  Int
+
+  @@index([expiresAt])
+}
+
+model Session {
+  id                String @id @db.VarChar(64)
+  createdAt         BigInt
+  lastSeenAt        BigInt
+  idleExpiresAt     BigInt
+  absoluteExpiresAt BigInt
+  stepUpUntil       BigInt
+  ip                String @db.VarChar(64)
+  userAgent         String @db.VarChar(256)
+
+  @@index([idleExpiresAt])
+  @@index([absoluteExpiresAt])
+}
+
+model Item {
+  id        String  @id @db.VarChar(64)
+  revision  Int
+  envelope  Json
+  createdAt BigInt
+  updatedAt BigInt
+  deletedAt BigInt?
+
+  @@index([deletedAt])
+}
+
+model AuditEvent {
+  id        Int     @id @default(autoincrement())
+  at        BigInt
+  type      String  @db.VarChar(64)
+  ip        String  @db.VarChar(64)
+  userAgent String  @db.VarChar(256)
+  detail    String? @db.VarChar(255)
+
+  @@index([at])
+}

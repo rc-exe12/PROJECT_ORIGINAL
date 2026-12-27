@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createAppContext, createHttpApp } from './bootstrap';
 import { loadConfigFromEnv, type AppConfig } from './config';
 import { rotateSetupCode } from './domain/auth';
+import { parseDatabaseUrl } from './store/mysql-connection';
 
 async function main(): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -10,6 +11,18 @@ async function main(): Promise<void> {
   env.ORIGINAL_DATA_DIR ??= join(__dirname, '..', 'secrets');
   const cfg = loadConfigFromEnv(env);
   const ctx = createAppContext(cfg);
+
+  if (cfg.databaseUrl) {
+    try {
+      await ctx.store.transact((tx) => tx.getOwner());
+    } catch {
+      throw new Error('cannot read the vault tables. Check ORIGINAL_DATABASE_URL and run the migrations (see docs/SETUP-WINDOWS.md).');
+    }
+    const db = parseDatabaseUrl(cfg.databaseUrl);
+    console.log(`Storage: MySQL database "${db.database}" on ${db.host}:${db.port}. Data is kept between runs.`);
+  } else {
+    console.log('Storage: in memory. Data is erased when the API stops. Set ORIGINAL_DATABASE_URL to keep it.');
+  }
 
   // Issued only while no owner exists. A restart issues a new code, and the old one stops working.
   const setupCode = await rotateSetupCode(ctx);

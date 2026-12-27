@@ -101,4 +101,6 @@ export interface VaultTx {
 export interface VaultStore {
   /** Runs fn atomically. If fn throws, every write it made is discarded. */
   transact<T>(fn: (tx: VaultTx) => Promise<T>): Promise<T>;
+  /** Releases any database connections. The memory store has none. */
+  dispose?(): Promise<void>;
 }

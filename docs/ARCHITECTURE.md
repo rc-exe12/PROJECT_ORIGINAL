@@ -131,3 +131,14 @@ Items are opaque to the server. The browser encrypts each item before it is sent
 | GET `/audit?limit=N` | session | Recent events, newest first. N is 1 to 200, default 50. Never passwords, codes or item contents. |
 
 Every write is recorded in the audit trail with its revision number, and a refused write is recorded as a conflict. Each ciphertext envelope is limited to about 96 KB, which fits within the 256 KB body limit.
+
+## Storage (part 3a)
+
+The vault data can live in MySQL, reached through Prisma 7 with the MariaDB driver adapter. The API depends only on the `VaultStore` interface, so the same domain code runs on the memory store (the default, and what the tests use) and on the MySQL store.
+
+- **What is stored:** the owner record (KDF parameters, verifier hashes, wrapped keys, sealed TOTP seed, lockout counters), setup and enrolment records, tickets, sessions (hashed tokens only), items (ciphertext envelopes and revision numbers), and the audit trail. No plaintext secret is ever written.
+- **Schema and migration:** `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations`. The generated client is committed in `apps/api/src/store/prisma/generated`, so building needs no Prisma engine download. Schema changes need a new migration, and `npm run db:generate` regenerates the client.
+- **Collation:** every table uses `utf8mb4_bin`. Ids and tokens are case-sensitive, and a case-insensitive collation would merge them.
+- **Locking:** every transaction first runs `SELECT ... FOR UPDATE` on the single `VaultLock` row. That serialises all vault writes, so lockout counters, revision checks and replay markers cannot be lost to interleaved updates. Removing that line makes the concurrency tests fail, which was checked on purpose.
+- **Connections:** only loopback addresses are accepted, matching the API's own rule. MySQL 8 authenticates with a server-key exchange over a plain connection, which is acceptable only on loopback, so the driver's public-key retrieval is enabled only because the host is enforced to be local.
+- **Startup:** with `ORIGINAL_DATABASE_URL` set, the API checks that the tables exist and refuses to start otherwise. Data survives restarts because the server root key is kept beside the data folder.

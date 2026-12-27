@@ -6,6 +6,8 @@ export interface AppConfig {
   readonly appOrigin: string;
   readonly allowedHosts: readonly string[];
   readonly dataDir: string;
+  /** mysql://user:password@127.0.0.1:port/database, or null to keep data in memory. */
+  readonly databaseUrl: string | null;
   readonly bodyLimit: string;
   readonly idleTimeoutSec: number;
   readonly absoluteTimeoutSec: number;
@@ -26,6 +28,7 @@ const BASE: Omit<AppConfig, 'allowedHosts'> = {
   port: 4000,
   appOrigin: 'http://localhost:3000',
   dataDir: './secrets',
+  databaseUrl: null,
   bodyLimit: '256kb',
   idleTimeoutSec: 15 * 60,
   absoluteTimeoutSec: 12 * 60 * 60,
@@ -64,6 +67,7 @@ const envSchema = z.object({
   ORIGINAL_PORT: z.coerce.number().int().min(1024).max(65535).default(4000),
   ORIGINAL_APP_ORIGIN: z.string().default('http://localhost:3000'),
   ORIGINAL_DATA_DIR: z.string().default('./secrets'),
+  ORIGINAL_DATABASE_URL: z.string().optional(),
 });
 
 export function loadConfigFromEnv(env: NodeJS.ProcessEnv): AppConfig {
@@ -73,5 +77,6 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv): AppConfig {
     port: e.ORIGINAL_PORT,
     appOrigin: e.ORIGINAL_APP_ORIGIN,
     dataDir: e.ORIGINAL_DATA_DIR,
+    databaseUrl: e.ORIGINAL_DATABASE_URL ?? null,
   });
 }
