@@ -10,7 +10,10 @@
     "typecheck": "npm --prefix ../../packages/vault-crypto run build && tsc -p tsconfig.json --noEmit",
     "test": "npm --prefix ../../packages/vault-crypto run build && vitest run",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "backup": "node dist/backup/cli.js backup",
+    "backup:verify": "node dist/backup/cli.js verify",
+    "restore": "node dist/backup/cli.js restore"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.10",

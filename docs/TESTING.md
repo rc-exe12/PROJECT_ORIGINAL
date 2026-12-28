@@ -23,6 +23,16 @@ npm test
 | `apps/api/test/http-recovery.test.ts` | 5 | Recovery while locked out; a foreign recovery key refused with no change; full recovery retires the old password, recovery key, authenticator and sessions; old authenticator refused; expired enrolment refused |
 | `apps/api/test/store-contract.test.ts` | 10 on the memory store, plus 12 on MySQL | The contract every vault store must meet: rollback, commit, 50 concurrent increments, 20 parallel wrong guesses, owner record round trip, sessions, items, audit order, setup and enrolment records, pruning. On MySQL also: data survives a new connection, and ids are case-sensitive |
 | `apps/api/test/mysql-connection.test.ts` | 4 | The database address must be loopback, use mysql://, and name a database |
+| `apps/api/test/https-policy.test.ts` | 6 | The HTTPS rules from the environment: a certificate pair, plain HTTP only with ORIGINAL_ALLOW_HTTP, a half-installed pair refused, the HSTS switch; HSTS sent for one year, and not sent by default |
+| `apps/api/test/https-server.test.ts` | 3, skipped without openssl | A real HTTPS listener with a generated certificate: the API over HTTPS with HSTS and no caching; plain HTTP on the HTTPS port not answered; TLS 1.1 refused |
+| `apps/api/test/web-assets.test.ts` | 4 | The inline script hashes: executable blocks only, each once; loading the built page; no web app means no page |
+| `apps/api/test/web-serving.test.ts` | 7 | The page from memory with its policy (own script by hash, WebAssembly allowed, no eval, no inline scripts); /index.html; built assets; the API unchanged; unknown paths 404; origin allowlist; no page without a build |
+| `apps/api/test/wrapped-key.test.ts` | 1 | The wrapped vault key goes to a signed-in browser only |
+| `apps/api/test/web-client-flow.test.ts` | 2 | The web app's own client code against the live API: setup, sign-in with a code, item create, edit, conflict, trash, restore, sign-out, and a refused wrong password |
+| `apps/api/test/web-helpers.test.ts` | 3 | Links only for web addresses; secret grouping; minimum master password length |
+| `apps/api/test/backup.test.ts` | 9 | The encrypted file round trip; wrong passphrase; edited header; edited ciphertext; not a backup; short passphrase; no owner; no plaintext in the file; restore once into an empty store |
+| `apps/api/test/restore-drill.test.ts` | 3 | Back up a live vault, restore it into an empty store, sign in with the original password and authenticator, and decrypt the items; no second restore; no plaintext in the backup |
+| `apps/api/test/backup-cli.test.ts` | 7, MySQL only | The command line: backup, verify, no overwriting, mismatched passphrases, restore needs --yes, missing database address, wrong passphrase, restore into an empty database that keeps the previous key aside |
 | `apps/api/test/http-concurrency.test.ts` | 1 | Ten parallel wrong passwords: exactly four are refused, and the fifth locks the account |
 | `apps/api/test/http-items.test.ts` | 15 | Encrypted create and read; sessions required; duplicate and malformed input refused; revision checks, including two simultaneous saves; trash and restore; purge only from the trash and after a fresh step-up; audit view; the zero-knowledge canary test over responses, stored rows and logs |
 
@@ -36,6 +46,18 @@ Both suites run on Vitest. At this build, `npm audit` reports zero findings for 
 
 The automated tests call the application in memory. Before each part is packaged, the compiled server is also started as a real process on 127.0.0.1. A script then performs a full setup and sign-in with real client crypto, sends hostile requests, logs out, and checks the server output for leaked secrets. In part 2b-HTTP this check passed 16 of 16 checks. The script is not in the repository yet. Part 4 adds a repeatable browser version with Playwright.
 
+## HTTPS check as real processes (part 3c)
+
+The compiled API was run three ways with the mkcert certificate. With no certificate it refused to start. With ORIGINAL_ALLOW_HTTP=1 it started over plain HTTP with a warning. With the certificate it served HTTPS. A check over TLS that trusted only mkcert's root passed 14 of 14: status, HSTS, no caching, no framework banner, setup with the printed code, cookie attributes (Secure, HttpOnly, SameSite=Strict, Path=/), the session across requests, sign-in with password and authenticator, logout, plain HTTP not answered, and a TLS 1.1 client refused. A direct probe with a TLS 1.1 client received the server's protocol_version alert. Browser trust is confirmed on your PC, not in the sandbox.
+
+## Web app checks (part 4a)
+
+The web app was built with the static export, then the compiled API served it over real HTTPS. The page loaded and matched the built file byte for byte. The policy allowed each of the page's seven inline scripts by hash, WebAssembly, and nothing else. Every script, the stylesheet and the logo loaded, and the status endpoint still answered. From the origin rules: https://localhost:4080 and https://127.0.0.1:4080 were accepted, and https://evil.example was refused with a 403. The client-code flow test covers the rest of the logic. A click-through in a real browser was not possible in the build sandbox, so it is still to be done on your PC.
+
+## Restore drill as real processes (part 3b)
+
+The drill ran with the compiled API and command line on MySQL 8.0, using two databases and two data folders. It seeded a live vault with two encrypted items, backed it up with the command line, verified the file, and restored it into an empty second database. It then refused a second restore, started the restored API, signed in with the original password and authenticator, and decrypted both items. It also exercised the hidden passphrase prompt in a pseudo-terminal, and searched the backup file, both databases and the logs for leaks. Every check passed. The automated drill runs in CI on MySQL 8.4. The Docker file has been checked for structure but not run, because Docker was not available in the build sandbox.
+
 ## Mutation check (part 3a)
 
 The row lock in the MySQL store was removed on purpose, and the two concurrency tests failed on both runs, losing updates. With the lock restored, all 12 MySQL contract tests passed again. The tests therefore detect the fault they exist to catch.
@@ -48,7 +70,6 @@ The row lock in the MySQL store was removed on purpose, and the two concurrency 
 
 | Part | Check | Purpose |
 |---|---|---|
-| 3 | Backup and restore drill | An encrypted backup restores into an empty database and verifies |
 | 4 | End-to-end tests with Playwright | Real browser flows against a test instance with disposable data |
 | 5 | Static analysis and secret scanning | Semgrep, Gitleaks on the full history, npm audit |
 | 5 | Dynamic scan | OWASP ZAP baseline against the running local app |

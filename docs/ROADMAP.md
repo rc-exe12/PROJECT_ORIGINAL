@@ -11,6 +11,9 @@ A part is finished when its checks pass on the continuous-integration runners, n
 - **2c: Account security.** Password change, recovery with a new authenticator, MFA enrolment and removal, and session ending on every change. 14 tests.
 - **2d: Vault items.** Encrypted create, read, edit, trash, restore and purge with revision checks, the audit view, and a zero-knowledge canary test. 15 tests.
 - **3a: Database.** MySQL store with Prisma 7, a migration, one contract suite for both stores, a serialising lock on every transaction, parallel-request tests, and a real-process check across a restart. 12 extra tests on MySQL.
+- **3b: Backups and the database container.** Encrypted backup and verify commands, restore into an empty database that keeps the server key safe, the restore drill, and a MySQL 8.4 Compose file bound to 127.0.0.1. 12 tests, plus 7 on MySQL.
+- **3c: HTTPS and HSTS.** The API serves HTTPS with a locally trusted certificate, refuses to start without one unless told otherwise, and sends HSTS. Checked end to end over TLS. 9 tests; the TLS listener tests skip where openssl is missing.
+- **4a: Web app, first screens.** The API serves the web app on its own HTTPS origin, with a Content-Security-Policy that allows only the page's own script hashes. First-run setup, sign-in with the authenticator, the vault (add, edit, search, copy, trash and restore) and sign-out. The page's client code is tested against the live API. Still to come: account security (password change and authenticator changes), recovery, the audit view, an automatic lock, and the purge step-up.
 
 ## Next
 
@@ -19,12 +22,12 @@ A part is finished when its checks pass on the continuous-integration runners, n
 - [x] (3a) One store contract suite runs on the memory store and on MySQL; the HTTP suites run on both
 - [x] (3a) Every transaction takes the serialising lock; parallel wrong guesses and parallel saves are counted exactly
 - [x] (3a) Item revision checks are serialised by the same lock
-- [ ] (3b) Docker Compose binds MySQL 8.4 to 127.0.0.1 only
+- [x] (3b) Docker Compose binds MySQL 8.4 to 127.0.0.1 only (file checked for structure; not yet run on your PC)
 - [ ] (3b) CI runs the MySQL suite on 8.4 (job added; first run to be checked)
-- [ ] (3b) Encrypted offline backup command, with verification
-- [ ] (3b) Restore drill into an empty database, checking record counts and decryption
-- [ ] (3c) Local HTTPS origin with a locally trusted certificate, then HSTS switched on
-- [ ] (3c) Confirm that browsers accept Secure cookies on the HTTPS origin
+- [x] (3b) Encrypted offline backup command, with a read-back check
+- [x] (3b) Restore drill: backup, restore into an empty database, sign-in and decryption; in the suite and as real processes
+- [x] (3c) Local HTTPS origin with a locally trusted certificate, then HSTS switched on (checked over TLS with mkcert's root; trust in your browser to confirm on your PC)
+- [ ] (3c, completed in part 4) Confirm that browsers accept Secure cookies on the HTTPS origin: the attributes are checked over TLS; a browser sign-in test comes with the web app
 
 ### 4: Web application
 - [ ] Next.js and TypeScript interface with Tailwind CSS and Framer Motion

@@ -31,6 +31,16 @@ export interface HttpHarness {
   readonly ctx: AppContext;
   readonly clock: FakeClock;
   readonly app: NestExpressApplication;
+  readonly rootKey: Buffer;
+  readonly store: VaultStore;
+}
+
+export interface StartOptions {
+  /** The server key to use. Random by default; the restore drill passes the key from its backup. */
+  readonly rootKey?: Buffer;
+  /** The store to use. The memory store by default, or MySQL when ORIGINAL_TEST_DATABASE_URL is set. */
+  readonly store?: VaultStore;
+  readonly clock?: FakeClock;
 }
 
 export interface SendOptions {
@@ -51,12 +61,13 @@ export interface Owner {
 }
 
 /** Builds the full HTTP application with a fake clock and an empty store. */
-export async function startHttp(overrides: ConfigInput = {}): Promise<HttpHarness> {
-  const clock = new FakeClock(1_800_000_000_000);
+export async function startHttp(overrides: ConfigInput = {}, options: StartOptions = {}): Promise<HttpHarness> {
+  const clock = options.clock ?? new FakeClock(1_800_000_000_000);
   const cfg = makeConfig({ printSetupCode: false, ...overrides });
-  // The memory store by default. With ORIGINAL_TEST_DATABASE_URL set, the same test runs on a real MySQL database.
-  const store: VaultStore = TEST_DATABASE_URL ? await openTestMysql(TEST_DATABASE_URL) : new MemoryStore();
-  const ctx: AppContext = { cfg, clock, keys: deriveServerKeys(randomBytes(32)), store };
+  const rootKey = options.rootKey ?? randomBytes(32);
+  const store: VaultStore =
+    options.store ?? (TEST_DATABASE_URL ? await openTestMysql(TEST_DATABASE_URL) : new MemoryStore());
+  const ctx: AppContext = { cfg, clock, keys: deriveServerKeys(rootKey), store };
   const app = await createHttpApp(ctx);
   await app.init();
   // Closing the app also releases its database connections.
@@ -65,7 +76,7 @@ export async function startHttp(overrides: ConfigInput = {}): Promise<HttpHarnes
     await close();
     await store.dispose?.();
   };
-  return { ctx, clock, app };
+  return { ctx, clock, app, rootKey, store };
 }
 
 async function openTestMysql(url: string): Promise<VaultStore> {

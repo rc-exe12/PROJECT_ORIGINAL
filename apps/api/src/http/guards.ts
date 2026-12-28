@@ -16,10 +16,15 @@ export function hostGuard(ctx: AppContext): RequestHandler {
   };
 }
 
+/** The web app's own origin, and its 127.0.0.1 alias, are the only origins that may change data. */
+function isAllowedOrigin(ctx: AppContext, origin: string | undefined): boolean {
+  return typeof origin === 'string' && ctx.cfg.allowedOrigins.includes(origin);
+}
+
 /** Every state-changing request must come from the ORIGINAL web app's origin. */
 export function originGuard(ctx: AppContext): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (UNSAFE_METHODS.has(req.method) && req.headers.origin !== ctx.cfg.appOrigin) {
+    if (UNSAFE_METHODS.has(req.method) && !isAllowedOrigin(ctx, req.headers.origin)) {
       sendError(res, 403, 'forbidden_origin', 'The request did not come from the ORIGINAL web app.');
       return;
     }

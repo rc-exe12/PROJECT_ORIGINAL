@@ -1,7 +1,7 @@
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { accountPayloadSchema } from '@original/vault-crypto';
-import { beginMfaEnrollment, changePassword, completeMfaEnrollment, disableMfa } from '../domain/account';
+import { beginMfaEnrollment, changePassword, completeMfaEnrollment, disableMfa, wrappedVaultKey } from '../domain/account';
 import type { AppContext } from '../tokens';
 import { APP_CONTEXT } from './app-context';
 import { cookieOf, metaOf, unwrap } from './helpers';
@@ -10,6 +10,11 @@ import { enrollmentCompleteSchema } from './schemas';
 @Controller('api/account')
 export class AccountController {
   constructor(@Inject(APP_CONTEXT) private readonly ctx: AppContext) {}
+
+  @Get('key')
+  async key(@Req() req: Request) {
+    return unwrap(await wrappedVaultKey(this.ctx, cookieOf(req)));
+  }
 
   @Post('password')
   @HttpCode(200)

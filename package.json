@@ -11,8 +11,8 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @original/vault-crypto && npm run build -w @original/api",
-    "typecheck": "npm run typecheck -w @original/vault-crypto && npm run typecheck -w @original/api",
+    "build": "npm run build -w @original/vault-crypto && npm run build -w @original/api && npm run build -w @original/web",
+    "typecheck": "npm run typecheck -w @original/vault-crypto && npm run typecheck -w @original/api && npm run typecheck -w @original/web",
     "test": "npm run test -w @original/vault-crypto && npm run test -w @original/api"
   },
   "overrides": {

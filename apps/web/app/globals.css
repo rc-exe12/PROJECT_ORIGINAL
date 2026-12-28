@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0b0b0c;
+  --color-charcoal: #151519;
+  --color-graphite: #23232a;
+  --color-line: #30303a;
+  --color-mist: #a3a3ad;
+  --color-paper: #f4f4f5;
+  --color-ember: #ff6b1a;
+}
+
+:root {
+  color-scheme: dark;
+}

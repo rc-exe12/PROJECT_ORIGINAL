@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAppContext, createHttpApp } from './bootstrap';
 import { loadConfigFromEnv, type AppConfig } from './config';
@@ -10,6 +11,15 @@ async function main(): Promise<void> {
   // The default data folder sits beside the compiled output, so it does not depend on the directory the command runs from.
   env.ORIGINAL_DATA_DIR ??= join(__dirname, '..', 'secrets');
   const cfg = loadConfigFromEnv(env);
+  if (!cfg.tls && !cfg.allowHttp) {
+    throw new Error(
+      'no HTTPS certificate found. Create the files in apps/api/certs, or point ORIGINAL_TLS_CERT_FILE and ORIGINAL_TLS_KEY_FILE at them (see docs/SETUP-WINDOWS.md, section 3b). For local testing only, set ORIGINAL_ALLOW_HTTP=1.',
+    );
+  }
+  const httpsOptions = cfg.tls
+    ? { cert: readFileSync(cfg.tls.certFile), key: readFileSync(cfg.tls.keyFile), minVersion: 'TLSv1.2' as const }
+    : undefined;
+
   const ctx = createAppContext(cfg);
 
   if (cfg.databaseUrl) {
@@ -27,11 +37,19 @@ async function main(): Promise<void> {
   // Issued only while no owner exists. A restart issues a new code, and the old one stops working.
   const setupCode = await rotateSetupCode(ctx);
 
-  const app = await createHttpApp(ctx);
+  const app = await createHttpApp(ctx, { httpsOptions });
   await app.listen(cfg.port, cfg.host);
-  console.log(`ORIGINAL API is listening on http://${cfg.host}:${cfg.port}`);
-  console.log(`Only the web app at ${cfg.appOrigin} can change data.`);
+  console.log(`ORIGINAL API is listening on ${cfg.tls ? 'https' : 'http'}://${cfg.host}:${cfg.port}`);
+  if (!cfg.tls) console.log('WARNING: plain HTTP, because ORIGINAL_ALLOW_HTTP=1. Use this for local testing only.');
+  console.log(webStatus(cfg));
   if (setupCode && cfg.printSetupCode) printSetupCode(setupCode, cfg);
+}
+
+function webStatus(cfg: AppConfig): string {
+  const built = cfg.webDir !== null && existsSync(join(cfg.webDir, 'index.html'));
+  return built
+    ? `Open ${cfg.appOrigin} in your browser to use the web app.`
+    : 'The web app is not built yet, so only the API is running. Build it with: npm run build -w @original/web';
 }
 
 function printSetupCode(code: string, cfg: AppConfig): void {

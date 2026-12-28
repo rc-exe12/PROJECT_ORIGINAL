@@ -142,3 +142,35 @@ The vault data can live in MySQL, reached through Prisma 7 with the MariaDB driv
 - **Locking:** every transaction first runs `SELECT ... FOR UPDATE` on the single `VaultLock` row. That serialises all vault writes, so lockout counters, revision checks and replay markers cannot be lost to interleaved updates. Removing that line makes the concurrency tests fail, which was checked on purpose.
 - **Connections:** only loopback addresses are accepted, matching the API's own rule. MySQL 8 authenticates with a server-key exchange over a plain connection, which is acceptable only on loopback, so the driver's public-key retrieval is enabled only because the host is enforced to be local.
 - **Startup:** with `ORIGINAL_DATABASE_URL` set, the API checks that the tables exist and refuses to start otherwise. Data survives restarts because the server root key is kept beside the data folder.
+
+## Backups and restore (part 3b)
+
+A backup is one encrypted file. It holds the owner account, every item (still ciphertext), the audit trail, and the server key that the stored TOTP seed and the verifier hashes depend on. Without that key, a restored vault could not sign anyone in.
+
+- **Encryption.** The passphrase (at least 16 characters) goes through Argon2id with a random salt stored in the file. HKDF turns the result into a backup key that is separate from the vault key and from every server key. AES-256-GCM encrypts the contents.
+- **Header binding.** The readable header (format, version, creation time and KDF parameters) is authenticated as associated data, so editing any part of it breaks decryption.
+- **Read-back check.** The backup command decrypts the file it has just written before it reports success.
+- **Restore rules.** A restore writes only into an empty database, in one transaction. The server key is first staged as a separate file, and it replaces the live key only after the database restore succeeds. Any key file it replaces is kept under a `replaced-` name.
+- **Commands.** `backup --out <file>`, `verify --in <file>` and `restore --in <file> --yes`, run from `apps/api` through npm. The passphrase is typed into a hidden prompt, or read from stdin with `--passphrase-stdin` for scripts.
+- **Operational rule.** A running API keeps the server key it started with, so stop it before a restore.
+
+## HTTPS and HSTS (part 3c)
+
+- The API serves HTTPS on its configured address, 127.0.0.1:4000 by default. The certificate comes from mkcert, which creates a local certificate authority and trusts it on Windows and in browsers.
+- The files are apps/api/certs/local-cert.pem and local-key.pem, or the paths in ORIGINAL_TLS_CERT_FILE and ORIGINAL_TLS_KEY_FILE. The folder is git-ignored.
+- Without the files the API refuses to start. ORIGINAL_ALLOW_HTTP=1 starts it over plain HTTP with a warning, for local testing only. A half-installed pair, with one file but not the other, is refused.
+- TLS 1.2 is the minimum. A TLS 1.1 client receives the server's protocol_version alert and no connection is made.
+- With HTTPS on, the default app origin is https://localhost:3000, and the Origin check uses it.
+- HSTS: `Strict-Transport-Security: max-age=31536000` on every response when HTTPS is on. ORIGINAL_HSTS=off switches it off.
+- The session cookie is unchanged: Secure, HttpOnly, SameSite=Strict, Path=/. Browsers keep Secure cookies over HTTPS.
+
+## Web app (part 4a)
+
+- The web app is a static Next.js export in apps/web: plain HTML, CSS and JavaScript, with no server of its own. The API serves the built files from apps/web/out on its own HTTPS origin. That gives one certificate, no proxy and no cross-origin cookies.
+- The API reads index.html when it starts and keeps it in memory, so the page the browser receives always matches the script hashes in the policy. Other files (scripts, styles and the logo) come from the build folder.
+- The Content-Security-Policy allows scripts only from this origin, and only the page's own inline blocks, listed by hash. It also allows WebAssembly, which the Argon2 password hashing needs. Styles may be inline. Nothing loads from another origin, and eval is not allowed.
+- Only the web app's own origin may change data: https://localhost:4000 and its 127.0.0.1 alias. Every state-changing request from another origin gets a 403.
+- The browser does the cryptography with the shared vault-crypto package. The master password becomes an authentication proof and a key-wrapping key, and items are encrypted before they leave the page. The API receives only proofs, envelopes and revision numbers.
+- Sign-in asks for the password proof, then the authenticator code. The signed-in page fetches the wrapped vault key (GET /api/account/key), unwraps it with the master key, and erases the master key.
+- The vault key is held as a non-extractable CryptoKey in the page's memory. It is never written to storage.
+- The page's own client code (apps/web/lib) runs in the API test suite against the live API. It covers setup, sign-in with a code, item create, read, edit, conflict detection, trash and restore, sign-out, and a refused wrong password.

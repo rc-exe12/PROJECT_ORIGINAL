@@ -1,4 +1,4 @@
-import type { AccountPayload } from '@original/vault-crypto';
+import type { AccountPayload, Envelope } from '@original/vault-crypto';
 import { ApiError } from '../errors';
 import { fail, ok, type Result } from '../result';
 import { keyedHash, openSecret, sealSecret, token as randomToken } from '../server-crypto';
@@ -131,5 +131,18 @@ export async function disableMfa(
     await tx.putSession({ ...current.value, stepUpUntil: 0 });
     await audit(tx, nowMs, meta, 'mfa.disabled', `other_sessions_revoked=${revoked}`);
     return ok({ revokedOtherSessions: revoked });
+  });
+}
+
+/** The password-wrapped vault key, for a signed-in browser to unlock the vault. It is useless without the password. */
+export async function wrappedVaultKey(
+  ctx: AppContext,
+  rawSession: string | undefined,
+): Promise<Result<{ readonly wrappedVaultKey: Envelope }>> {
+  return ctx.store.transact(async (tx): Promise<Result<{ readonly wrappedVaultKey: Envelope }>> => {
+    const session = await currentSession(tx, ctx, ctx.clock.now(), rawSession, { freshStepUp: false });
+    if (!session.ok) return fail(session.error);
+    const owner = await tx.getOwner();
+    return owner ? ok({ wrappedVaultKey: owner.wrappedVaultKey }) : fail(notInitialized());
   });
 }

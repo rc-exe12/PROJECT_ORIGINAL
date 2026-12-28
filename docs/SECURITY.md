@@ -50,6 +50,19 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 | Database theft | Only ciphertext, wrapped keys and keyed hashes are stored; the server root key sits in its own file | Built | Store contract tests; database dump leak check |
 | Remote database access | The database address must be loopback; the API refuses any other host | Built | Database address tests |
 | Lost updates under concurrency | Every transaction locks the VaultLock row first; removing the lock makes the tests fail | Built | Store contract and parallel HTTP tests; mutation check |
+| Passwords and session cookies read on the network | HTTPS only, TLS 1.2 minimum; plain HTTP refused unless ORIGINAL_ALLOW_HTTP=1 is set | Built | HTTPS listener tests; real-process check, including a TLS 1.1 probe |
+| Downgrade to plain HTTP in the browser | HSTS for one year, sent only over HTTPS; ORIGINAL_HSTS=off switches it off | Built; browser behaviour to confirm on your PC | HSTS header tests; real-process check |
+| Untrusted certificate in the browser | mkcert's local CA is trusted on this PC only; the CA key and the server key stay in private folders | Built; browser trust to confirm on your PC | Real-process check with the mkcert root |
+| Backup file stolen | Encrypted under a key from a passphrase of at least 16 characters (Argon2id), with the header authenticated; the server key inside is under the same protection | Built | Backup format tests; leak checks in the restore drill |
+| Backup edited or substituted | Header and ciphertext are authenticated, and a read-back check runs before a backup is reported as done | Built | Backup format tests |
+| Restore over a live vault | Refused unless the database is empty; the whole restore is one transaction | Built | Restore and command-line tests |
+| Restore leaves the wrong server key behind | The key is staged, swapped in only after the database restore succeeds, and any previous key is kept aside | Built | Command-line test; restore drill |
+| Script injected into the page | Content-Security-Policy allows scripts only from this origin, and only the page's own inline blocks, by hash; nothing loads from another origin | Built | Serving tests; real-process check of every hash |
+| Cross-site request changes data | Only the web app's origin (localhost or 127.0.0.1) may send state-changing requests | Built | Serving tests; real-process origin check |
+| Vault key kept in the browser | Held only in page memory as a non-extractable key; never in storage; cleared on lock, sign-out, session end and reload | Built | Client flow test |
+| Master password kept in the browser | Used to derive a proof and a key; erased after use; never sent or stored | Built | Client flow test |
+| Dangerous link in an item | Only http and https addresses become links; anything else is shown as text | Built | Helper tests |
+| Password left on the clipboard | The page tries to clear the clipboard about 30 seconds after a copy | Best effort | Not testable here |
 | Owner locked out with no way back in | Recovery exempt from the password lockout, still rate-limited; recovery issues a new authenticator | Built | HTTP recovery tests |
 
 ## Limits that no code removes
@@ -67,6 +80,11 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 11. **Losing everything.** If the recovery key and the authenticator are both lost, the vault cannot be recovered. Keep the recovery key offline and somewhere safe. Changing the password replaces the recovery key, so save the new key as soon as it is shown.
 12. **Deletion and rollback.** A session holder can delete items, and can replace an item with an older version of itself. The browser detects any change to an item's contents, but it cannot tell that an item was deleted or rolled back to an earlier version. Recording the latest revision in the browser would close the rollback gap, and that is planned for part 4.
 13. **Database administrators.** Anyone with administrator rights on the database can read and change its rows, and could delete data or change the lockout counters. Items stay unreadable, because they are ciphertext. Keep the ORIGINAL database account separate from administrator accounts, and keep the database on this computer.
+14. **Backup passphrases.** A backup is only as strong as its passphrase. Someone who has the file can guess passphrases offline, at the Argon2id cost for each guess. Use five or more random words, and keep the file apart from the passphrase. A backup is a complete copy of the vault, so a copy on removable media needs the same physical care as the live database.
+15. **Restores need a stopped API.** A running API keeps the server key it started with. A restore underneath it would break sign-in until the API is restarted.
+16. **Local certificate authority.** mkcert's CA is trusted on this PC, and it can sign certificates that your browser accepts. Anyone who gets its private key can impersonate local sites in your browser. Keep the CA folder private, and run `mkcert -uninstall` if you stop using ORIGINAL.
+17. **HSTS and other local servers.** While HSTS is on, browsers treat every http://localhost address as HTTPS, including other local projects. Set ORIGINAL_HSTS=off if one of them needs plain HTTP.
+18. **Plain HTTP fallback.** ORIGINAL_ALLOW_HTTP=1 starts the API without HTTPS and prints a warning. Use it only for local testing, never with real data.
 
 ## Operating guidance
 
@@ -75,3 +93,7 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 - Use a passphrase of at least five randomly chosen words for the master password.
 - Store the recovery key offline, on paper in a secure place.
 - Turn on two-factor authentication for your GitHub account, and keep this repository private.
+19. **The page is code you run.** The browser runs the files in apps/web/out. Keep that folder private, rebuild after changes, and restart the API afterwards, because it reads the page when it starts.
+20. **No automatic lock yet.** The vault stays open until you lock it, sign out, the session times out, or the page reloads. Lock it when you leave the computer.
+21. **Recovery is not in the web app yet.** Recovering with the recovery key arrives in a later update.
+22. **Browser click-through.** The browser code is tested against the live API, and the static build is checked for its policy. A click-through in Chrome or Edge on your PC is still needed.
