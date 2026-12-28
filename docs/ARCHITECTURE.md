@@ -174,3 +174,13 @@ A backup is one encrypted file. It holds the owner account, every item (still ci
 - Sign-in asks for the password proof, then the authenticator code. The signed-in page fetches the wrapped vault key (GET /api/account/key), unwraps it with the master key, and erases the master key.
 - The vault key is held as a non-extractable CryptoKey in the page's memory. It is never written to storage.
 - The page's own client code (apps/web/lib) runs in the API test suite against the live API. It covers setup, sign-in with a code, item create, read, edit, conflict detection, trash and restore, sign-out, and a refused wrong password.
+
+## Account features (part 4b)
+
+- Sensitive changes need a fresh confirmation: the master password and a current authenticator code, checked by the server as a step-up. Every code works once, so the server refuses a code it has already accepted.
+- A password change keeps the vault key and re-wraps it under the new password. The browser unwraps the key with the current master key, builds the new account data with a new recovery key, and sends it. Other sessions end.
+- An authenticator change starts an enrolment that belongs to the signed-in session. The old authenticator keeps working until the new one is confirmed with a code from it.
+- Recovery has two steps. The first sends a proof derived from the recovery key, and the server returns the wrapped recovery copy of the vault key only when that proof is correct (POST /api/recovery/wrapped-key). The browser then unwraps the vault key, builds the new account data with a new recovery key, and starts an enrolment for a new authenticator. The second step confirms that authenticator. All sessions end, the new password, recovery key and authenticator take effect, and the owner is signed in.
+- Deleting for good takes the item out of the database. It needs a fresh confirmation.
+- The activity log returns event names, times, addresses and a short detail. Passwords, codes and item contents are never written to it.
+- The browser locks the vault after five minutes without input, by clearing the vault key from memory and ending the session.

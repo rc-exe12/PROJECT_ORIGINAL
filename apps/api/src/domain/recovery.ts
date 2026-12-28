@@ -1,4 +1,4 @@
-import { envelopeSchema, kdfSchema, type AccountPayload } from '@original/vault-crypto';
+import { envelopeSchema, kdfSchema, type AccountPayload, type Envelope } from '@original/vault-crypto';
 import { z } from 'zod';
 import { ApiError } from '../errors';
 import { fail, ok, type Result } from '../result';
@@ -115,5 +115,27 @@ export async function completeRecovery(
     const opened = await openSession(tx, ctx.cfg, nowMs, meta);
     await audit(tx, nowMs, meta, 'recovery.completed', `sessions_ended=${ended}`);
     return ok({ token: opened.token, session: opened.session });
+  });
+}
+
+/**
+ * The wrapped copy of the vault key, for the recovery page. The recovery proof is derived from the recovery key,
+ * so only someone who holds that key gets the envelope, and the envelope is useless without the key itself.
+ */
+export async function recoveryWrappedKey(
+  ctx: AppContext,
+  meta: RequestMeta,
+  recoveryProof: string,
+): Promise<Result<{ readonly wrappedVaultKeyRecovery: Envelope }>> {
+  return ctx.store.transact(async (tx): Promise<Result<{ readonly wrappedVaultKeyRecovery: Envelope }>> => {
+    const nowMs = ctx.clock.now();
+    const owner = await tx.getOwner();
+    if (!owner) return fail(notInitialized());
+    if (!safeEqual(keyedHash(ctx.keys.recoveryPepper, recoveryProof), owner.recoveryHash)) {
+      await audit(tx, nowMs, meta, 'recovery.bad_key');
+      return fail(new ApiError(401, 'invalid_recovery_key', 'That recovery key does not match this vault.'));
+    }
+    await audit(tx, nowMs, meta, 'recovery.key_checked');
+    return ok({ wrappedVaultKeyRecovery: owner.wrappedVaultKeyRecovery });
   });
 }

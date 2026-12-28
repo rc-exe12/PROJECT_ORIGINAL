@@ -2,7 +2,7 @@
 
 A private, local-only personal security vault for one owner. There is no public registration, no guest access and no cloud dependency. The design encrypts every item in the browser before it is sent, so the server only ever stores ciphertext.
 
-> **Status: the API runs and keeps data in MySQL when configured, but there is no web interface yet.** The cryptography, the authentication logic, the HTTP API and the database layer are built and tested. The web app has its first screens: first-run setup, sign-in and the vault. Account security, recovery and the audit view come next. Without a database, restarting the API erases the owner account. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: the API runs and keeps data in MySQL when configured, but there is no web interface yet.** The cryptography, the authentication logic, the HTTP API and the database layer are built and tested. The web app covers first-run setup, sign-in, the vault, account security, recovery and the activity log. Without a database, restarting the API erases the owner account. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Status at a glance
 
@@ -18,6 +18,7 @@ A private, local-only personal security vault for one owner. There is no public 
 | Local MySQL 8.4 with Docker Compose | Built; checked for structure, not yet run on your PC | — |
 | HTTPS with a locally trusted certificate, HSTS | Built and checked over TLS; browser trust to confirm on your PC | 9 |
 | Web app: setup, sign-in, vault | Built and served by the API; its client code is tested against the live API; click-through to confirm on your PC | 17 |
+| Account and security: password, authenticator, recovery, activity, delete for good, automatic lock | Built; flows tested against the live API; screens to confirm in a browser on your PC | 3 |
 | Web application (Next.js, logo, screens) | Not built | — |
 | Continuous integration on Ubuntu and Windows | Added; first run on GitHub to be checked | — |
 

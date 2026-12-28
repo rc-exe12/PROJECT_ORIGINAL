@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { decryptItem, encryptItem, type ItemData } from '@original/vault-crypto';
 import { ApiFailure, api, describeError, type ItemView } from '../lib/api';
+import { deleteForever } from '../lib/account';
 import { newItemId, safeLink } from '../lib/vault';
 import { Frame } from './Frame';
+import { ConfirmFields } from './Fields';
 import { ItemEditor } from './ItemEditor';
 import { Button, Notice, TextInput } from './ui';
 
@@ -34,14 +36,16 @@ function sortRows(rows: Row[], tab: Tab): Row[] {
   );
 }
 
-/** The unlocked vault: the item list, the item details, and the editor. Every item is decrypted here, in the browser. */
+/** The unlocked vault: the item list, the item details, the editor, and the account button. */
 export function VaultScreen({
   vaultKey,
   onLock,
+  onAccount,
   onSessionEnded,
 }: {
   vaultKey: CryptoKey;
   onLock: () => void;
+  onAccount: () => void;
   onSessionEnded: (message: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('active');
@@ -54,10 +58,13 @@ export function VaultScreen({
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [purging, setPurging] = useState<string | null>(null);
+  const [purgePassword, setPurgePassword] = useState('');
+  const [purgeCode, setPurgeCode] = useState('');
 
   const failed = useCallback(
     (err: unknown) => {
-      if (err instanceof ApiFailure && err.status === 401) {
+      if (err instanceof ApiFailure && err.code === 'not_signed_in') {
         onSessionEnded('Your session ended. Sign in again to open your vault.');
         return;
       }
@@ -104,6 +111,9 @@ export function VaultScreen({
     setReveal(false);
     setError(null);
     setNotice(null);
+    setPurging(null);
+    setPurgePassword('');
+    setPurgeCode('');
   }
 
   function switchTab(next: Tab) {
@@ -157,6 +167,30 @@ export function VaultScreen({
     }
   }
 
+  /** Deleting for good needs the master password and a current code, asked again here. */
+  async function purge(row: Row) {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteForever(api, purgePassword, purgeCode, row.view.id, row.view.revision);
+      choose(null);
+      await load(tab);
+    } catch (err) {
+      if (err instanceof ApiFailure && err.status === 409) {
+        choose(null);
+        setError('This item changed somewhere else. It has been reloaded.');
+        await load(tab);
+      } else if (err instanceof ApiFailure && err.code === 'not_signed_in') {
+        failed(err);
+      } else {
+        setError(describeError(err));
+        setPurgeCode('');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function copy(text: string, what: string) {
     navigator.clipboard
       .writeText(text)
@@ -180,7 +214,20 @@ export function VaultScreen({
   }
 
   return (
-    <Frame title="Your vault" width="wide" action={<Button tone="quiet" onClick={() => void lock()}>Lock</Button>}>
+    <Frame
+      title="Your vault"
+      width="wide"
+      action={
+        <div className="flex gap-2">
+          <Button tone="quiet" onClick={onAccount}>
+            Account
+          </Button>
+          <Button tone="quiet" onClick={() => void lock()}>
+            Lock
+          </Button>
+        </div>
+      }
+    >
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         <section aria-label="Items" className="min-w-0 space-y-4">
           <div role="tablist" className="flex gap-2">
@@ -193,7 +240,13 @@ export function VaultScreen({
           </div>
           <TextInput type="search" placeholder="Search titles" aria-label="Search titles" value={query} onChange={(e) => setQuery(e.target.value)} />
           {tab === 'active' ? (
-            <Button className="w-full" onClick={() => { choose(null); setMode('create'); }}>
+            <Button
+              className="w-full"
+              onClick={() => {
+                choose(null);
+                setMode('create');
+              }}
+            >
               New item
             </Button>
           ) : null}
@@ -233,6 +286,37 @@ export function VaultScreen({
             <ItemEditor initial={null} busy={busy} onSave={save} onCancel={() => choose(null)} />
           ) : selected && mode === 'edit' ? (
             <ItemEditor initial={selected.data} busy={busy} onSave={save} onCancel={() => setMode('view')} />
+          ) : selected && purging === selected.view.id ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void purge(selected);
+              }}
+              className="space-y-5"
+            >
+              <Notice tone="error">
+                This deletes the item for good, and it cannot be undone. Confirm with your master password and a code from
+                your authenticator.
+              </Notice>
+              <ConfirmFields password={purgePassword} code={purgeCode} onPassword={setPurgePassword} onCode={setPurgeCode} />
+              <div className="flex gap-3">
+                <Button
+                  type="button"
+                  tone="quiet"
+                  className="flex-1"
+                  onClick={() => {
+                    setPurging(null);
+                    setPurgePassword('');
+                    setPurgeCode('');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" tone="danger" className="flex-1" busy={busy}>
+                  Delete for good
+                </Button>
+              </div>
+            </form>
           ) : selected ? (
             <ItemDetail
               row={selected}
@@ -243,6 +327,10 @@ export function VaultScreen({
               onCopy={copy}
               onEdit={() => setMode('edit')}
               onMove={(action) => void move(selected, action)}
+              onStartPurge={() => {
+                setPurging(selected.view.id);
+                setError(null);
+              }}
             />
           ) : (
             <p className="text-sm text-mist">Choose an item to see its details.</p>
@@ -278,6 +366,7 @@ function ItemDetail({
   onCopy,
   onEdit,
   onMove,
+  onStartPurge,
 }: {
   row: Row;
   tab: Tab;
@@ -287,6 +376,7 @@ function ItemDetail({
   onCopy: (text: string, what: string) => void;
   onEdit: () => void;
   onMove: (action: 'trash' | 'restore') => void;
+  onStartPurge: () => void;
 }) {
   const data = row.data;
   if (!data) {
@@ -351,9 +441,14 @@ function ItemDetail({
             </Button>
           </>
         ) : (
-          <Button onClick={() => onMove('restore')} busy={busy}>
-            Restore
-          </Button>
+          <>
+            <Button onClick={() => onMove('restore')} busy={busy}>
+              Restore
+            </Button>
+            <Button tone="danger" onClick={onStartPurge} disabled={busy}>
+              Delete for good
+            </Button>
+          </>
         )}
       </div>
     </article>

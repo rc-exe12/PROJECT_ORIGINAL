@@ -30,6 +30,9 @@ npm test
 | `apps/api/test/wrapped-key.test.ts` | 1 | The wrapped vault key goes to a signed-in browser only |
 | `apps/api/test/web-client-flow.test.ts` | 2 | The web app's own client code against the live API: setup, sign-in with a code, item create, edit, conflict, trash, restore, sign-out, and a refused wrong password |
 | `apps/api/test/web-helpers.test.ts` | 3 | Links only for web addresses; secret grouping; minimum master password length |
+| `apps/api/test/recovery-wrapped-key.test.ts` | 1 | The wrapped recovery copy is given only to someone who holds the recovery key |
+| `apps/api/test/web-account-flow.test.ts` | 1 | The page's own code against the live API: change the password (the old one is refused, the vault stays readable); change the authenticator (the old code is refused); recover with the recovery key from the password change (the old key is refused, the vault stays readable); delete for good with a fresh confirmation; read the activity log |
+| `apps/api/test/web-audit-labels.test.ts` | 1 | Known activity events get plain names; unknown ones are shown as they are |
 | `apps/api/test/backup.test.ts` | 9 | The encrypted file round trip; wrong passphrase; edited header; edited ciphertext; not a backup; short passphrase; no owner; no plaintext in the file; restore once into an empty store |
 | `apps/api/test/restore-drill.test.ts` | 3 | Back up a live vault, restore it into an empty store, sign in with the original password and authenticator, and decrypt the items; no second restore; no plaintext in the backup |
 | `apps/api/test/backup-cli.test.ts` | 7, MySQL only | The command line: backup, verify, no overwriting, mismatched passphrases, restore needs --yes, missing database address, wrong passphrase, restore into an empty database that keeps the previous key aside |
@@ -53,6 +56,10 @@ The compiled API was run three ways with the mkcert certificate. With no certifi
 ## Web app checks (part 4a)
 
 The web app was built with the static export, then the compiled API served it over real HTTPS. The page loaded and matched the built file byte for byte. The policy allowed each of the page's seven inline scripts by hash, WebAssembly, and nothing else. Every script, the stylesheet and the logo loaded, and the status endpoint still answered. From the origin rules: https://localhost:4080 and https://127.0.0.1:4080 were accepted, and https://evil.example was refused with a 403. The client-code flow test covers the rest of the logic. A click-through in a real browser was not possible in the build sandbox, so it is still to be done on your PC.
+
+## Account features checks (part 4b)
+
+The compiled API served the rebuilt page over real HTTPS. Its security policy still allowed exactly the page's seven inline scripts, and nothing else. Without a session or from another origin, the account, activity and recovery endpoints refused every request. The account features run through the page's own code in the test suite, which covers the whole sequence against the live API. The idle lock and the screens themselves still need a click-through in a real browser on your PC.
 
 ## Restore drill as real processes (part 3b)
 

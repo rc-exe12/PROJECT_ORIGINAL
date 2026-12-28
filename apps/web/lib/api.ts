@@ -50,6 +50,22 @@ export interface ItemView {
   readonly deletedAt: number | null;
 }
 
+/** An enrolment started by a change: the new secret, shown once, and the id that completes it. */
+export interface NewEnrollment {
+  readonly enrollmentId: string;
+  readonly secret: string;
+  readonly expiresAt: number;
+}
+
+/** One line of the activity log. Entries never contain passwords, codes or item contents. */
+export interface AuditEvent {
+  readonly at: number;
+  readonly type: string;
+  readonly ip: string;
+  readonly userAgent: string;
+  readonly detail: string | null;
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Talks to the ORIGINAL API. Requests are JSON, and the browser sends the session cookie by itself. */
@@ -109,6 +125,42 @@ export class ApiClient {
 
   restoreItem(id: string, expectedRevision: number): Promise<ItemView> {
     return this.request('POST', `/api/items/${encodeURIComponent(id)}/restore`, { expectedRevision });
+  }
+
+  stepUp(authVerifier: string, code: string): Promise<{ stepUpUntil: number }> {
+    return this.request('POST', '/api/auth/step-up', { authVerifier, code });
+  }
+
+  mfaEnrollBegin(): Promise<NewEnrollment> {
+    return this.request('POST', '/api/account/mfa/enroll/begin');
+  }
+
+  mfaEnrollComplete(enrollmentId: string, code: string): Promise<{ revokedOtherSessions: number }> {
+    return this.request('POST', '/api/account/mfa/enroll/complete', { enrollmentId, code });
+  }
+
+  changePassword(account: AccountPayload): Promise<{ revokedOtherSessions: number }> {
+    return this.request('POST', '/api/account/password', account);
+  }
+
+  purgeItem(id: string, expectedRevision: number): Promise<{ purged: true }> {
+    return this.request('POST', `/api/items/${encodeURIComponent(id)}/purge`, { expectedRevision });
+  }
+
+  auditEvents(limit = 100): Promise<{ events: AuditEvent[] }> {
+    return this.request('GET', `/api/audit?limit=${limit}`);
+  }
+
+  recoveryWrappedKey(recoveryProof: string): Promise<{ wrappedVaultKeyRecovery: Envelope }> {
+    return this.request('POST', '/api/recovery/wrapped-key', { recoveryProof });
+  }
+
+  recoveryBegin(recoveryProof: string, account: AccountPayload): Promise<NewEnrollment> {
+    return this.request('POST', '/api/recovery/begin', { recoveryProof, account });
+  }
+
+  recoveryComplete(enrollmentId: string, code: string): Promise<SignedIn> {
+    return this.request('POST', '/api/recovery/complete', { enrollmentId, code });
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

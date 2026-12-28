@@ -63,6 +63,12 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 | Master password kept in the browser | Used to derive a proof and a key; erased after use; never sent or stored | Built | Client flow test |
 | Dangerous link in an item | Only http and https addresses become links; anything else is shown as text | Built | Helper tests |
 | Password left on the clipboard | The page tries to clear the clipboard about 30 seconds after a copy | Best effort | Not testable here |
+| Stolen session used to change the password or authenticator | Both need the master password and a current code again, checked by the server | Built | Account flow test |
+| Stolen session used to delete items for good | Deleting for good needs the master password and a current code again | Built | Account flow test |
+| Recovery key guessed or replayed | 256-bit key; the proof is checked on the server; recovery is rate limited; every change of password or recovery makes the previous key stop working | Built | Account flow test; recovery wrapped-key test |
+| Recovery endpoint hands out the wrapped key | The wrapped recovery copy is returned only after the recovery key's proof is checked | Built | Recovery wrapped-key test |
+| Vault left open at the computer | Locks after 5 minutes without input; lock and sign-out clear the key from memory | Built | Not testable here (browser timer) |
+| Activity log reveals secrets | The log writes event names, times and addresses, and never passwords, codes or item contents | Built by design | Reviewed in the code, not tested separately |
 | Owner locked out with no way back in | Recovery exempt from the password lockout, still rate-limited; recovery issues a new authenticator | Built | HTTP recovery tests |
 
 ## Limits that no code removes
@@ -94,6 +100,7 @@ Out of scope: malware, keyloggers and administrators on your own computer, and p
 - Store the recovery key offline, on paper in a secure place.
 - Turn on two-factor authentication for your GitHub account, and keep this repository private.
 19. **The page is code you run.** The browser runs the files in apps/web/out. Keep that folder private, rebuild after changes, and restart the API afterwards, because it reads the page when it starts.
-20. **No automatic lock yet.** The vault stays open until you lock it, sign out, the session times out, or the page reloads. Lock it when you leave the computer.
-21. **Recovery is not in the web app yet.** Recovering with the recovery key arrives in a later update.
+20. **Automatic lock is a browser timer.** It locks the page after five minutes without input. It cannot lock a browser tab that has frozen, and it does not stop someone who uses the computer while you are at it.
+21. **Recovery replaces everything at once.** It changes the password, the recovery key and the authenticator, and signs out every session. Save the new recovery key shown at the end.
 22. **Browser click-through.** The browser code is tested against the live API, and the static build is checked for its policy. A click-through in Chrome or Edge on your PC is still needed.
+23. **Deleting for good cannot be undone.** Once confirmed, the item is removed from the database, and no copy is kept.

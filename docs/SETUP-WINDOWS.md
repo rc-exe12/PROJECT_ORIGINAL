@@ -36,11 +36,11 @@ PowerShell runs `npm` through a script that is blocked by default, so these comm
 ```
 Test Files  1 passed (1)
 Tests  15 passed (15)
-Test Files  19 passed | 1 skipped (20)
-Tests  134 passed | 10 skipped (144)
+Test Files  26 passed | 2 skipped (28)
+Tests  154 passed | 10 skipped (164)
 ```
 
-The API line can differ by three tests. The HTTPS listener tests skip unless `openssl` is on your PATH. Without it the line reads `Tests  134 passed | 10 skipped (144)`; with it, `Tests  137 passed | 7 skipped (144)`.
+The API lines can differ by three tests. The HTTPS listener tests skip unless `openssl` is on your PATH. Without it the API lines read `Test Files  26 passed | 2 skipped (28)` and `Tests  154 passed | 10 skipped (164)`; with it, they read `Test Files  27 passed | 1 skipped (28)` and `Tests  157 passed | 7 skipped (164)`.
 
 ## 3b. Create the HTTPS certificate (once)
 
@@ -192,6 +192,19 @@ Things to know:
 - After you copy a password, the page tries to clear the clipboard about 30 seconds later. Browsers do not always allow this, so do not rely on it.
 - If the setup code has expired, stop the API window with Ctrl+C, start it again, and use the new code.
 - Changing the web app and running `npm.cmd run build` is not enough on its own: restart the API afterwards, because it reads the page when it starts.
+
+## 4d. Account and security
+
+Open your vault and choose **Account** at the top. Each sensitive change asks for your master password and a code from your authenticator again. Every code works once, so when two changes come one after the other, wait for the next code.
+
+- **Master password:** enter your current password and a current code, then the new password twice. The page then shows a new recovery key. Save it, because the old one stops working. Your items stay as they are, and your other sessions are signed out.
+- **Authenticator:** enter your current password and a current code, then add the new key to your authenticator app. Confirm it with a code from the new app. The old authenticator stops working once you confirm.
+- **Activity:** shows recent sign-ins and changes, with their times. Passwords, codes and item contents are never recorded.
+- **Forgot your master password:** on the sign-in page, choose "Forgot your master password? Use your recovery key". Enter the recovery key you saved, then a new password. You get a new recovery key and a new authenticator key, and your items stay as they are.
+- **Delete for good:** in the trash, choose an item, then **Delete for good**. Enter your password and a code. This cannot be undone.
+- **Automatic lock:** after 5 minutes without any mouse or keyboard input, the vault locks and asks you to sign in again.
+
+Keep your recovery key and your phone safe. Without them, a forgotten password cannot be recovered.
 
 ## 5. Publish an update to GitHub
 

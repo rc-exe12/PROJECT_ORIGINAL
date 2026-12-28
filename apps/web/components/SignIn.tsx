@@ -3,12 +3,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { wipe } from '@original/vault-crypto';
 import { api, describeError } from '../lib/api';
+import { normalizeCode } from '../lib/account';
 import { passwordStep, unlockVault } from '../lib/vault';
 import { Frame } from './Frame';
 import { Button, Field, Notice, TextInput } from './ui';
 
-/** Sign-in: the master password, then the authenticator code. The vault key exists only after both succeed. */
-export function SignInScreen({ notice, onUnlocked }: { notice: string | null; onUnlocked: (vaultKey: CryptoKey) => void }) {
+/** The login page: the master password, then the authenticator code. The vault key exists only after both succeed. */
+export function SignInScreen({
+  notice,
+  onUnlocked,
+  onRecover,
+}: {
+  notice: string | null;
+  onUnlocked: (vaultKey: CryptoKey) => void;
+  onRecover: () => void;
+}) {
   const [phase, setPhase] = useState<'password' | 'code'>('password');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -92,7 +101,7 @@ export function SignInScreen({ notice, onUnlocked }: { notice: string | null; on
     setBusy(true);
     setError(null);
     try {
-      await api.mfa(ticket, code.replace(/\s/g, ''));
+      await api.mfa(ticket, normalizeCode(code));
       masterKey.current = null;
       setTicket(null);
       await unlock(key);
@@ -107,6 +116,7 @@ export function SignInScreen({ notice, onUnlocked }: { notice: string | null; on
   return (
     <Frame title={phase === 'password' ? 'Sign in' : 'Enter your code'}>
       <div className="space-y-5">
+        <p className="text-sm text-mist">Your vault stays on this computer.</p>
         {notice ? <Notice tone="info">{notice}</Notice> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {phase === 'password' ? (
@@ -134,7 +144,11 @@ export function SignInScreen({ notice, onUnlocked }: { notice: string | null; on
             </div>
           </form>
         )}
-        <p className="text-xs text-mist">Recovering with your recovery key arrives in a later update.</p>
+        {phase === 'password' ? (
+          <button type="button" onClick={onRecover} className="text-sm text-ember underline underline-offset-4">
+            Forgot your master password? Use your recovery key
+          </button>
+        ) : null}
       </div>
     </Frame>
   );

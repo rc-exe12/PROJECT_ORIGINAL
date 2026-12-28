@@ -61,6 +61,10 @@ export const revisionSchema = z.object({
   expectedRevision: revisionNumber,
 }).strict();
 
+export const recoveryProofSchema = z.object({
+  recoveryProof: verifierSchema,
+}).strict();
+
 export const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
